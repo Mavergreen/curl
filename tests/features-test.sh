@@ -12,3 +12,4 @@ echo "$info" | grep -F "curl $v " | grep -F "libcurl/$v " | grep -F "OpenSSL/$ss
 echo "$info" | grep '^Protocols: http https$'
 echo "$info" | grep '^Features:.*IPv6' | grep libz
 python3 tests/fixtures/transfers.py "$c"
+python3 tests/fixtures/proxy-routes.py "$c"

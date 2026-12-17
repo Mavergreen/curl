@@ -13,6 +13,7 @@
 
 ## Conformance deviations
 
+- hold: Mavericks guest run 50114731201 exposed stale archive trust and missed hostname-specific denials; until both layouts honor these Keychain decisions for curl and libcurl.
 - artifact-conformance: build/package.sh runs the gate on every packaging host. Retire when the workflow checker follows shell calls.
 
 ## Declared state

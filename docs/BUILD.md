@@ -29,9 +29,25 @@ For an installed dependency, set `P=/usr/local/mavergreen/curl` and use `-I"$P/i
 
 ## Trust and updates
 
-Set `P` to the directory where you unpacked curl. The archive starts with a compiled seed. It cannot know your local roots or distrust decisions. The refresh command is `"$P/deps/ca-certs/libexec/ca-certs-compile" --standalone`. Run it after extraction and after keychain changes, then restart clients. For a managed installation the package links to the shared ca-certs and openssl35 products.
+The package uses the shared ca-certs store and its LaunchDaemon. For a standalone copy, set
+`P` to the directory where you unpacked curl. Run this as the user who owns the tree before
+first use, after replacing the archive and whenever Keychain trust changes.
 
-Use explicit `--cacert` or `CURLOPT_CAINFO` for private roots. Ambient CA variables are ignored. An explicit root cannot undo a denial. Do not disable peer verification. The tests cover store formats 1 and 2, including rejection when deny data is broken.
+```sh
+"$P/deps/ca-certs/libexec/ca-certs-compile" --standalone
+```
+
+For a persistent installation, schedule this command with a per-user LaunchAgent or equivalent.
+Use an absolute path, trigger it when trust settings change and include a periodic fallback.
+Keep one job per private copy. Avoid overlapping scheduled and manual runs. Check for a
+successful run that began after the change, then restart clients that cache trust. See the
+[ca-certs installer guide](https://github.com/Mavergreen/ca-certs/blob/main/docs/ca-certs-compile.md#keeping-an-archive-current). The package daemon never
+refreshes this copy. Until a refresh succeeds, a newly distrusted issuer can still be accepted.
+
+**Known limitation.** Even a successful refresh misses hostname-specific trust settings.
+See [the Mavericks comparison](MAVERICKS.md) for the measured differences from Apple curl.
+
+Use explicit `--cacert` or `CURLOPT_CAINFO` for private roots. Ambient CA variables are ignored. An explicit root cannot undo a compiled denial. Do not disable peer verification. The tests cover store formats 1 and 2, including rejection when deny data is broken.
 
 Replace a standalone tree as a unit and refresh it again. The package includes a Sparkle updater. Remove the installed product with `sudo mavergreen uninstall curl` after removing dependents that link to it.
 

@@ -20,6 +20,7 @@ else
   mv "$d"/curl-* "$p"
 fi
 c=$p/bin/curl
+/usr/bin/python2.7 -B tests/fixtures/proxy-routes.py /usr/bin/curl "$c"
 "$c" -q -V | grep -F "libcurl/$(cat UPSTREAM_VERSION)" | grep -F "OpenSSL/$(cut -d- -f1 components/openssl35/version)"
 get() {
   "$c" -q -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --noproxy '*' \
