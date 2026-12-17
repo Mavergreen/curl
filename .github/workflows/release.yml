@@ -160,6 +160,7 @@ jobs:
       - uses: Mavergreen/mavericks-vm@v1
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          base-only: true
           copyback: false
           sync-time: true
           run: |

@@ -12,6 +12,11 @@ p=$d/app/deps/curl
 if [ "${3:-}" = installed ]; then
   ln -s /usr/local/mavergreen/curl "$p"
 else
+  pkgutil --pkgs > "$d/receipts"
+  if grep -Fxq Wowfunhappy.AquaTransport "$d/receipts"; then
+    echo "AquaTransport installed, need a base-only Mavericks guest" >&2
+    exit 1
+  fi
   /usr/bin/curl -V
   test ! -e /usr/local/mavergreen
   test ! -e /opt/pkg/bin/curl
