@@ -9,7 +9,7 @@ static int observe(SSL *ssl)
     const char *gate = getenv("WAIT_FOR_REFRESH");
     if (completed == 1 && gate) {
         int n = 0;
-        fprintf(stderr, "WAITING\n");
+        fprintf(stderr, "WAITING session=%d\n", SSL_get_session(ssl) != NULL);
         fflush(stderr);
         while (access(gate, F_OK) && n++ < 1200) usleep(100000);
         if (access(gate, F_OK)) _exit(111);

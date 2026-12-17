@@ -1,7 +1,6 @@
 # Only run inside the disposable CI guest. Changes networking and admin trust.
 from __future__ import print_function
-import shutil, re, os, sys, subprocess as sp, threading, time, tempfile, socket
-from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer
+import shutil, re, os, sys, subprocess as sp, time, tempfile, socket
 if sys.argv[1:] != ['disposable-ci-guest'] or not os.getcwd().startswith('/home/runner/work/curl/curl'):
     sys.exit('requires disposable guest')
 os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
@@ -29,8 +28,8 @@ def setting(action,name):
 servers=[]
 cases=[]
 fail=[]
-def start(port):
-    server=sp.Popen([o,'s_server','-accept','127.0.0.1:'+str(port),'-www','-tls1_2','-cert','localhost.pem','-key','localhost.key','-cert_chain','issuer.pem'],stdout=open('server%d.log'%port,'w'),stderr=sp.STDOUT)
+def start(port, full=False):
+    server=sp.Popen([o,'s_server','-accept','127.0.0.1:'+str(port),'-www','-tls1_2','-cert','localhost.pem','-key','localhost.key','-cert_chain','issuer.pem']+(['-no_ticket','-no_cache'] if full else []),stdout=open('server%d.log'%port,'w'),stderr=sp.STDOUT)
     servers.append(server)
 
 def launch(case,gate=None):
@@ -44,11 +43,17 @@ def finish(stage,job):
     (name,host,cmd,env),proc,err=job
     code=proc.wait()
     log=open(err).read()
-    fields=sorted(set(re.findall(r'HELLO sni=(\S+) ref=(\S+)',log)))
+    fields=re.findall(r'HELLO sni=(\S+) ref=(\S+)',log)
     reuse=re.findall(r'CONNECTED reused=(\d)',log)
     expected=60 if stage.endswith('global') or (stage.endswith('scoped') and host=='localhost') else 0
-    print('MATRIX',stage,name,'exit',code,'expected',expected,'hello',fields,'reuse',reuse)
-    if code!=expected or not fields or any(x[0]!=host for x in fields) or (code==0 and reuse!=['0','1']):
+    if stage=='unknown': expected=0 if '-explicit' in name else 60
+    if expected: handshake=['0'] if stage.startswith('live-') else []
+    else: handshake=['0','0'] if name.endswith('-full') else ['0','1']
+    offered=re.findall(r'WAITING session=(\d)',log)
+    print('MATRIX',stage,name,'exit',code,'expected',expected,'hello',fields,'reuse',reuse,'cached',offered)
+    if stage.startswith('live-') and not name.endswith('-full') and offered!=['1']:
+        fail.append(('no cached session',stage,name))
+    if code!=expected or not fields or any(sni!=host or ref not in ('-',host) for sni,ref in fields) or reuse!=handshake:
         fail.append((stage,name))
         if code or not fields: print(log[-320:])
 
@@ -57,10 +62,17 @@ def fresh(stage):
         rc=sp.call(['/usr/bin/curl','-q','-fsS','--max-time','10','-o','/dev/null','https://%s:18682/'%host])
         print('STOCK',stage,host,rc)
         if rc!=(60 if stage=='global' or (stage=='scoped' and host=='localhost') else 0): fail.append(('stock',stage,host))
-    for case in cases: finish(stage,launch(case))
+    for case in cases:
+        finish(stage,launch(case))
 
 def transition(stage):
     gate=os.path.abspath(stage+'.go')
+    def paths():
+        for root in ['/usr/local/mavergreen/ca-certs',base+'/deps/ca-certs']:
+            trust=root+'/var/trust/uid/%d/current'%os.getuid()
+            if not os.path.exists(trust): trust=root+'/var/trust/system/current'
+            yield os.path.realpath(trust)
+    previous=list(paths())
     jobs=[launch(case,gate) for case in cases]
     for i in range(300):
         if all(p.poll()!=None or 'WAITING' in open(err).read() for case,p,err in jobs): break
@@ -73,17 +85,14 @@ def transition(stage):
         time.sleep(6)
     else: setting('deny','issuer')
     refresh()
-    for root in ['/usr/local/mavergreen/ca-certs',base+'/deps/ca-certs']:
-        trust=root+'/var/trust/uid/%d/current'%os.getuid()
-        if not os.path.exists(trust): trust=root+'/var/trust/system/current'
-        print('STORE',stage,os.path.realpath(trust),open(trust+'/format').read().strip())
+    for before,trust in zip(previous,paths()):
+        print('STORE',stage,before,trust,open(trust+'/format').read().strip())
+        if before==trust: fail.append(('no publication',stage,trust))
     open(gate,'w').close()
     for job in jobs: finish('live-'+stage,job)
     fresh(stage)
 
 try:
-    setting('trustRoot','root')
-    refresh()
     start(18682)
     for layout,cli in clients[1:]:
         tree=os.path.dirname(os.path.dirname(cli))
@@ -102,13 +111,17 @@ try:
         for host in ['localhost','allowed.test']:
             for kind in ['cli','api']:
                 for ca in ['default','explicit']:
-                    port=18700+len(cases)
-                    start(port)
-                    url='https://%s:%d/'%(host,port)
-                    explicit=['root.pem'] if ca=='explicit' else []
-                    cmd=([cli,'-q','-fsS','--max-time','100']+(['--cacert']+explicit if explicit else [])+[url,url] if kind=='cli' else [probe,url]+explicit)
-                    cases.append(('-'.join([layout,host,kind,ca]),host,cmd,env))
+                    for full in [False,True]:
+                        port=18700+len(cases)
+                        start(port,full)
+                        url='https://%s:%d/'%(host,port)
+                        explicit=['root.pem'] if ca=='explicit' else []
+                        cmd=([cli,'-q','-fsS','--max-time','100']+(['--cacert']+explicit if explicit else [])+[url,url] if kind=='cli' else [probe,url]+explicit)
+                        cases.append(('-'.join([layout,host,kind,ca])+('-full' if full else ''),host,cmd,env))
     time.sleep(2)
+    for case in cases: finish('unknown',launch(case))
+    setting('trustRoot','root')
+    refresh()
     fresh('trusted')
     transition('scoped')
     check(['sudo','-n','security','remove-trusted-cert','-d','issuer.pem'])
