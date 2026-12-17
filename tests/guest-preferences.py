@@ -9,6 +9,7 @@ for k in list(os.environ):
     if k.lower().endswith('_proxy'): del os.environ[k]
 base=os.path.abspath('isolated')
 clients=[('stock','/usr/bin/curl'),('pkg','/usr/local/mavergreen/curl/bin/curl'),('archive',base+'/bin/curl')]
+template=open('tests/standalone-refresh.plist.example').read()
 os.chdir(tempfile.mkdtemp())
 class Response(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -91,6 +92,33 @@ try:
     time.sleep(6)
     refresh()
     get('denied-host-only',url)
+    agent=os.path.abspath('refresh.plist')
+    label='org.example.myapp.refresh-trust'
+    link=base+'/deps/ca-certs/var/trust/uid/'+str(os.getuid())+'/current'
+    def changed(previous):
+        for i in range(45):
+            current=os.readlink(link)
+            if previous!=current:
+                print('published',previous,current)
+                return current
+            time.sleep(1)
+        sys.exit('no refresh: '+open('refresh.log').read())
+    open(agent,'w').write(template.replace('/absolute/path/to/ca-certs',base+'/deps/ca-certs').replace('/absolute/path/to/private/log/refresh-trust.log',os.path.abspath('refresh.log')).replace('300</integer>','15</integer>'))
+    check(['plutil','-lint',agent])
+    prior=os.readlink(link)
+    check(['launchctl','load',agent])
+    initial=changed(prior)
+    tick=changed(initial)
+    check(['launchctl','start',label])
+    manual=changed(tick)
+    setting('deny','issuer')
+    changed(manual)
+    get('after-agent',url)
+    check(['launchctl','unload',agent])
+    check(['sudo','-n','security','remove-trusted-cert','-d','issuer.pem'])
+    time.sleep(5)
+    refresh()
+    get('after-removal',url)
     setting('deny','issuer')
     get('denied-before-refresh',url)
     refresh()

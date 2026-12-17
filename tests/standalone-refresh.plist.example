@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>org.example.myapp.refresh-trust</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/absolute/path/to/ca-certs/libexec/ca-certs-compile</string>
+        <string>--standalone</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>WatchPaths</key>
+    <array>
+        <string>/Library/Security/Trust Settings/</string>
+    </array>
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>StandardErrorPath</key>
+    <string>/absolute/path/to/private/log/refresh-trust.log</string>
+</dict>
+</plist>
