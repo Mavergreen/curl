@@ -3,7 +3,8 @@
 # spec: docs/BUILD.md
 set -eu
 . build/msc.sh
-t=$(cd "${1:-out/x86_64/product/tree}" && pwd -P)
+. build/output.sh
+t=$(cd "${1:-$CURL_OUT/tree}" && pwd -P)
 flags=$(sh "$SHIPYARD/cc-env.sh" --sh --arch x86_64 components/clang22)
 eval "$flags"
 d=$(mktemp -d "${TMPDIR:-/tmp}/curl-test.XXXXXX")

@@ -3,7 +3,8 @@
 # spec: packaging/curl.standalone-bundled
 set -eu
 . build/msc.sh
-set -- "${1:-out/x86_64/product/dist}"/curl-*-macos-x86_64.tar.gz
+. build/output.sh
+set -- "${1:-$CURL_OUT/dist}"/curl-*-macos-x86_64.tar.gz
 [ "$#" = 1 ] && test -f "$1" || exit 1
 flags=$(sh "$SHIPYARD/cc-env.sh" --sh components/clang22)
 eval "$flags"

@@ -3,7 +3,8 @@
 set -eu
 umask 077
 unset DYLD_LIBRARY_PATH DYLD_INSERT_LIBRARIES DYLD_FALLBACK_LIBRARY_PATH SSL_CERT_DIR SSL_CERT_FILE CURL_CA_BUNDLE OPENSSL_CONF OPENSSL_MODULES
-t=$(cd "${1:-out/x86_64/product/tree}" && pwd -P)
+. build/output.sh
+t=$(cd "${1:-$CURL_OUT/tree}" && pwd -P)
 d=$(mktemp -d "${TMPDIR:-/tmp}/curl-test.XXXXXX")
 d=$(cd "$d" && pwd -P)
 cleanup() {

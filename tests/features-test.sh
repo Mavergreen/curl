@@ -2,7 +2,8 @@
 # platform: macOS-only -- runs the Darwin CLI
 # spec: docs/BUILD.md
 set -eu
-c=${1:-out/x86_64/product/tree}/bin/curl
+. build/output.sh
+c=${1:-$CURL_OUT/tree}/bin/curl
 v=$(cat UPSTREAM_VERSION)
 ssl=$(cut -d- -f1 components/openssl35/version)
 info=$("$c" -q -V)

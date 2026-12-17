@@ -3,7 +3,8 @@
 # spec: docs/BUILD.md
 set -eu
 . build/msc.sh
-t=${1:-out/x86_64/product/tree}
+. build/output.sh
+t=${1:-$CURL_OUT/tree}
 flags=$(sh "$SHIPYARD/cc-env.sh" --sh --arch x86_64 components/clang22)
 eval "$flags"
 lib=$t/lib/libcurl.4.dylib

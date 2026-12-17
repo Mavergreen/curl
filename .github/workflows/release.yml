@@ -111,17 +111,19 @@ jobs:
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
       - name: Build and check the standalone SDK
         run: |
+          . build/output.sh
           shipyard-cmake --preset x86_64
           shipyard-cmake --build --preset x86_64
-          sh tests/consumer-link-test.sh out/x86_64/product/tree "$RUNNER_TEMP/probe"
+          sh tests/consumer-link-test.sh "$CURL_OUT/tree" "$RUNNER_TEMP/probe"
       - name: Package and check both artifacts
         env:
           SPARKLE_PRIVATE_KEY: ${{ needs.version-check.outputs.publish == 'yes' && secrets.SPARKLE_PRIVATE_KEY || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ needs.version-check.outputs.publish }}" = yes ]; then printenv SPARKLE_PRIVATE_KEY | grep -q .; fi
-          sh build/package.sh out/x86_64/product "$V"
-          cp -R out/x86_64/product/dist "$DIST"
+          . build/output.sh
+          sh build/package.sh "$CURL_OUT" "$V"
+          cp -R "$CURL_OUT/dist" "$DIST"
       - run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
       - run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
       - uses: actions/upload-artifact@v7

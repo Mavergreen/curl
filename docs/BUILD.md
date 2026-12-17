@@ -40,11 +40,11 @@ Replace a standalone tree as a unit and refresh it again. The package includes a
 Use a Shipyard installation with clang22 and SDK 10.9. Packaging requires a Shipyard release that registers curl.
 
 ```sh
+. build/output.sh
 shipyard-cmake --preset x86_64
 shipyard-cmake --build --preset x86_64
-out="$PWD/out/x86_64/product"
 version=$(sh build/version.sh auto | sed -n 's/^FULL=//p')
-sh build/package.sh "$out" "$version"
+sh build/package.sh "$CURL_OUT" "$version"
 . build/msc.sh
 sh "$SHIPYARD/run-repo-tests.sh" --strict-host
 sh "$SHIPYARD/check-family-conventions.sh"

@@ -2,7 +2,8 @@
 # platform: host-agnostic
 # spec: INGREDIENTS.md
 set -eu
-o=${1:-out/x86_64/product}
+. build/output.sh
+o=${1:-$CURL_OUT}
 t=$o/tree
 test -x "$t/bin/curl"
 test -f "$t/include/curl/curl.h"

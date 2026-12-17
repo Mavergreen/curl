@@ -3,7 +3,8 @@
 # spec: packaging/curl.standalone-bundled
 set -eu
 . build/msc.sh
-set -- "${1:-out/x86_64/product/dist}"/curl-*.pkg
+. build/output.sh
+set -- "${1:-$CURL_OUT/dist}"/curl-*.pkg
 [ "$#" = 1 ] && test -f "$1" || exit 1
 pkg=$1
 d=$(mktemp -d "${TMPDIR:-/tmp}/curl-test.XXXXXX")
