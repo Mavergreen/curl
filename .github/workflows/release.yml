@@ -1,0 +1,221 @@
+name: release
+
+on:
+  push:
+    branches: [main, 2026-12-17-curl]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      local_release:
+        description: "Cut a -mavericks.(N+1) repackage of the current upstream"
+        type: boolean
+        default: false
+      reconcile:
+        description: "Set by the nightly reconcile backstop; decided like a push (release-decision.sh)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    release-${{ (github.event_name == 'pull_request'
+                 || github.event_name == 'push' && github.ref == 'refs/heads/main')
+                && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.ver.outputs.full }}
+      publish: ${{ steps.ver.outputs.release }}
+      mode: ${{ steps.ver.outputs.mode }}
+      reuse: ${{ steps.same-tree.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - id: ver
+        env:
+          LOCAL_RELEASE: ${{ inputs.local_release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # spec: SKILL.md "A release is a declared state, not an event" -- release-decision.sh makes the
+          #       family's one publish decision: only main publishes; a person's local_release=true dispatch
+          #       cuts N+1 ungated; a push, and the reconcile backstop's bot dispatch, publish only when
+          #       release-needed.sh --own-code says PUBLISH
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product curl --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          full="$(get version)"; rel="$(get publish)"; mode="$(get mode)"
+          [ -n "$full" ] || { echo "::error::release-decision.sh derived no version"; exit 1; }
+          { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+      - name: Check the release version
+        env:
+          V: ${{ steps.ver.outputs.full }}
+          MODE: ${{ steps.ver.outputs.mode }}
+          PUBLISHING: ${{ steps.ver.outputs.release }}
+        run: |
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product curl --version "$V" --sha "$GITHUB_SHA" \
+            --publishing "$PUBLISHING" --mode "$MODE"
+      - name: The release notes generate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.full }}
+        run: |
+          sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" --product curl \
+            --min-os 10.9.5 --out "$RUNNER_TEMP/RELEASE_NOTES.md"
+          cat "$RUNNER_TEMP/RELEASE_NOTES.md"
+      - name: Ingredient pins are well declared
+        run: sh "$SHIPYARD_SCRIPTS/check-ingredient-pins.sh"
+      - id: same-tree
+        uses: Mavergreen/shipyard/.github/actions/same-tree@v1
+        with:
+          publish: ${{ steps.ver.outputs.release }}
+          require-jobs: |
+            build
+            on-mavericks
+
+  conventions:
+    uses: Mavergreen/shipyard/.github/workflows/family-conventions.yml@v1
+
+  build:
+    needs: [version-check]
+    if: needs.version-check.outputs.reuse == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      V: ${{ needs.version-check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: The base component's version comes from install@v1
+        run: |
+          [ -n "${SHIPYARD_VERSION:-}" ] \
+            || { echo "::error::install@v1 set no SHIPYARD_VERSION, which the base component in the pkg is versioned by"; exit 1; }
+          echo "SHIPYARD_VERSION=$SHIPYARD_VERSION"
+      - name: Pin the version the ver job derived, and stage the release out of tree
+        run: |
+          printf '%s\n' "$V" > VERSION
+          echo "DIST=$RUNNER_TEMP/dist" >> "$GITHUB_ENV"
+      - name: Record the pre-build tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
+      - name: Build and check the standalone SDK
+        run: |
+          shipyard-cmake --preset x86_64
+          shipyard-cmake --build --preset x86_64
+          sh tests/consumer-link-test.sh out/x86_64/product/tree "$RUNNER_TEMP/probe"
+      - name: Package and check both artifacts
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ needs.version-check.outputs.publish == 'yes' && secrets.SPARKLE_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ needs.version-check.outputs.publish }}" = yes ]; then printenv SPARKLE_PRIVATE_KEY | grep -q .; fi
+          sh build/package.sh out/x86_64/product "$V"
+          cp -R out/x86_64/product/dist "$DIST"
+      - run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
+      - run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: curl-dist
+          path: ${{ env.DIST }}/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: curl-probe
+          path: ${{ runner.temp }}/probe
+          if-no-files-found: error
+
+  on-mavericks:
+    needs: [version-check, build]
+    if: >-
+      needs.version-check.outputs.reuse == '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - uses: actions/download-artifact@v8
+        with: { name: curl-dist, path: dist }
+      - uses: actions/download-artifact@v8
+        with: { name: curl-probe, path: .ci }
+      - name: Stage pinned packages for the second half of the guest test
+        run: |
+          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps \
+            "ca-certs@$(cat components/ca-certs/version)" "openssl35@$(cat components/openssl35/version)"
+      - uses: Mavergreen/mavericks-vm@v1
+        with:
+          image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          copyback: false
+          sync-time: true
+          run: |
+            set -eu
+            chmod +x .ci/probe
+            sh tests/smoke-mavericks.sh dist .ci/probe
+            before=$(command -v curl)
+            sh deps/install.sh
+            sudo -n installer -pkg dist/curl-*.pkg -target /
+            export PATH=/usr/local/mavergreen/bin:$PATH
+            test "$(command -v curl)" = "$before"
+            mavergreen-curl -q -V
+            sh tests/smoke-mavericks.sh dist .ci/probe installed
+
+  scan:
+    needs: [version-check, build]
+    if: always() && needs.version-check.outputs.publish == 'yes'
+    permissions:
+      actions: read
+      contents: read
+    uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
+    with:
+      artifact: curl-dist
+    secrets:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+
+  publish:
+    needs: [version-check, conventions, build, on-mavericks, scan]
+    if: needs.version-check.outputs.publish == 'yes'
+    permissions:
+      contents: write
+    uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
+    with:
+      version: ${{ needs.version-check.outputs.version }}
+      product: curl
+      release-mode: ${{ needs.version-check.outputs.mode }}
+      artifact: curl-dist
+
+  retry:
+    needs: [version-check, publish]
+    if: always() && (needs.publish.result == 'failure' || (needs.publish.result == 'skipped' && needs.version-check.outputs.publish == 'yes'))
+    permissions:
+      contents: read
+      actions: write
+    uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
+    with:
+      version: ${{ needs.version-check.outputs.version }}
+      publish-result: ${{ needs.publish.result }}
+      publishing: ${{ needs.version-check.outputs.publish }}
+
+  required:
+    name: required (release)
+    if: always()
+    needs: [version-check, conventions, build, on-mavericks, scan, publish, retry]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}
