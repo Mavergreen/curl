@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- runs the Darwin CLI
-# spec: README.md
+# spec: docs/BUILD.md
 set -eu
 c=${1:-out/x86_64/product/tree}/bin/curl
 v=$(cat UPSTREAM_VERSION)

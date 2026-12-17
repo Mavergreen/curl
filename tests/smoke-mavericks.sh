@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- disposable clean Mavericks guest
-# spec: README.md
+# spec: docs/BUILD.md
 set -eu
 [ "$#" -ge 2 ] || exit 77
 test "$(sw_vers -productVersion)" = 10.9.5

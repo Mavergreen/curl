@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- disposable Mavericks guest with OpenSSH for VM access
-# spec: README.md
+# spec: docs/BUILD.md
 set -eu
 d=$(mktemp -d /tmp/stock.XXXXXX)
 trap 'rm -rf "$d"' EXIT

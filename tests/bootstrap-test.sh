@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- exercises the Darwin CLI as a child installer
-# spec: README.md
+# spec: docs/BUILD.md
 set -eu
 . tests/lib/tls-fixture.sh
 cp root.pem "$anchors"

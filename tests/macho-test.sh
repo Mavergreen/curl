@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: host-agnostic
-# spec: README.md
+# spec: docs/BUILD.md
 set -eu
 . build/msc.sh
 t=${1:-out/x86_64/product/tree}

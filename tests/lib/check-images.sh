@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- canonical image paths from dyld in consumer.c
-# spec: README.md
+# spec: docs/BUILD.md
 set -eu
 lib=$(cd "$1/lib" && pwd -P)
 tls=$(cd "$1/deps/openssl35/lib" && pwd -P)

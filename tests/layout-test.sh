@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- verify both clients against the delivered dependency layout
-# spec: README.md
+# spec: docs/BUILD.md
 . tests/lib/tls-fixture.sh
 mv "$p" "$d/generated"
 cp -R "$t" "$p"

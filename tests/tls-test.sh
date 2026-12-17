@@ -43,7 +43,7 @@ rc=0
 "$p/bin/curl" -q --noproxy '' --max-time 8 --proxy "https://127.0.0.1:$port" -fsS https://example.invalid/ >result 2>err || rc=$?
 test "$rc" = 60
 grep -i 'subject name' err
-# spec: README.md -- an HTTPS-only caller must reject a redirect to HTTP
+# spec: docs/BUILD.md -- an HTTPS-only caller must reject a redirect to HTTP
 printf 'HTTP/1.0 302 Found\r\nLocation: http://localhost:%s/body.txt\r\n\r\n' "$port" >redirect.txt
 serve leaf -HTTP
 url=https://localhost:$port/redirect.txt
