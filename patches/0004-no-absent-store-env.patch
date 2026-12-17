@@ -1,0 +1,13 @@
+--- a/lib/vtls/openssl.c
++++ b/lib/vtls/openssl.c
+@@ -3072,7 +3072,9 @@
+   if(octx->store_is_empty) {
+     /* verifying the peer without any CA certificates does not
+        work so use OpenSSL's built-in default as fallback */
+-    X509_STORE_set_default_paths(store);
++    extern int ossl_x509_mavergreen_trust_state(void);
++    if(ossl_x509_mavergreen_trust_state() > 0)
++      X509_STORE_set_default_paths(store);
+     infof(data, "  OpenSSL default paths (fallback)");
+     octx->store_is_empty = FALSE;
+   }

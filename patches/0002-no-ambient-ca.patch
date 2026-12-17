@@ -1,0 +1,68 @@
+--- a/src/tool_operate.c
++++ b/src/tool_operate.c
+@@ -2334,62 +2334,11 @@
+ #define win32_using_schannel(x) FALSE
+ #endif
+ 
+-/* Set the CA cert locations specified in the environment. For Windows if no
+- * environment-specified filename is found then check for CA bundle default
+- * filename curl-ca-bundle.crt in the user's PATH.
+- *
+- * If the user has set a CA cert/path or disabled peer verification (including
+- * for DoH, so completely disabled) then these locations are ignored.
+- *
+- * If Schannel is the selected SSL backend then these locations are ignored.
+- * We allow setting CA location for Schannel only when explicitly specified by
+- * the user via CURLOPT_CAINFO / --cacert.
+- */
++/* Mavergreen trust accepts explicit CA options only. */
+ static CURLcode cacertpaths(struct OperationConfig *config)
+ {
+-  char *env;
+-  CURLcode result = CURLE_OK;
+-
+-  if(!feature_ssl || config->cacert || config->capath ||
+-     (config->insecure_ok && (!config->doh_url || config->doh_insecure_ok)))
+-    return CURLE_OK;
+-
+-  if(win32_using_schannel(&result))
+-    return result;
+-
+-  env = curl_getenv("CURL_CA_BUNDLE");
+-  if(env) {
+-    config->cacert = curlx_strdup(env);
+-    curl_free(env);
+-    if(!config->cacert)
+-      result = CURLE_OUT_OF_MEMORY;
+-  }
+-  else {
+-    env = curl_getenv("SSL_CERT_DIR");
+-    if(env) {
+-      config->capath = curlx_strdup(env);
+-      curl_free(env);
+-      if(!config->capath)
+-        result = CURLE_OUT_OF_MEMORY;
+-    }
+-    if(!result) {
+-      env = curl_getenv("SSL_CERT_FILE");
+-      if(env) {
+-        config->cacert = curlx_strdup(env);
+-        curl_free(env);
+-        if(!config->cacert)
+-          result = CURLE_OUT_OF_MEMORY;
+-      }
+-    }
+-  }
+-
+-  if(!result)
+-    result = win32_setup_certs(config);
+-  if(result) {
+-    curlx_safefree(config->capath);
+-    curlx_safefree(config->cacert);
+-  }
+-  return result;
++  (void)config;
++  return CURLE_OK;
+ }
+ 
+ /* setup a transfer for the given config */

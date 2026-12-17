@@ -1,0 +1,14 @@
+--- a/lib/vtls/openssl.c
++++ b/lib/vtls/openssl.c
+@@ -4866,7 +4866,10 @@
+ 
+   if(!verified) {
+     /* no trust established, report the OpenSSL status */
+-    if(conn_config->verifypeer) {
++    if(conn_config->verifypeer ||
++       (conn_config->pinned_key &&
++        (ossl_verify == X509_V_ERR_CERT_REJECTED ||
++         ossl_verify == X509_V_ERR_UNSPECIFIED))) {
+       failf(data, "SSL certificate OpenSSL verify result: %s (%ld)",
+             X509_verify_cert_error_string(ossl_verify), ossl_verify);
+       result = CURLE_PEER_FAILED_VERIFICATION;
