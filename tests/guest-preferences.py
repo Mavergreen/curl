@@ -1,0 +1,89 @@
+# Only run inside the disposable CI guest. Changes networking and admin trust.
+from __future__ import print_function
+import os, sys, subprocess as sp, threading, time, tempfile, socket
+from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer
+if sys.argv[1:] != ['disposable-ci-guest'] or not os.getcwd().startswith('/home/runner/work/curl/curl'):
+    sys.exit('requires disposable guest')
+os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
+for k in list(os.environ):
+    if k.lower().endswith('_proxy'): del os.environ[k]
+base=os.path.abspath('isolated')
+clients=[('stock','/usr/bin/curl'),('pkg','/usr/local/mavergreen/curl/bin/curl'),('archive',base+'/bin/curl')]
+os.chdir(tempfile.mkdtemp())
+class Response(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type','application/x-ns-proxy-autoconfig' if self.path=='/p.pac' else 'text/plain')
+        self.end_headers()
+        self.wfile.write('function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:18681"; }' if self.path=='/p.pac' else self.server.label)
+    def do_CONNECT(self):
+        print('proxy: CONNECT', self.path)
+        self.send_error(403)
+def serve(addr,port,label):
+    s=HTTPServer((addr,port),Response)
+    s.label=label
+    th=threading.Thread(target=s.serve_forever)
+    th.daemon=True
+    th.start()
+def get(label,url,opts=[],env={}):
+    for name,c in clients:
+        p=sp.Popen([c,'-q','-sS','--max-time','6']+opts+[url],stdout=sp.PIPE,stderr=sp.PIPE,env=dict(os.environ,**env))
+        out,err=p.communicate()
+        print(label,name,p.returncode,out[:18].strip(),err[:120].strip())
+    sys.stdout.flush()
+check=sp.check_call
+read=sp.check_output
+net=['sudo','-n','networksetup']
+service=read(net+['-listallnetworkservices']).splitlines()[1]
+ip=read(['ipconfig','getifaddr','en0']).strip()
+print(service,ip)
+serve(ip,18680,'origin')
+serve('127.0.0.1',18681,'proxy')
+url='http://%s:18680/'%ip
+proxy='http://127.0.0.1:18681'
+get('baseline',url)
+get('env',url,env={'http_proxy':proxy})
+get('bypass',url,env={'http_proxy':proxy,'no_proxy':ip})
+get('explicit',url,['--proxy',proxy])
+check(net+['-setwebproxy',service,'127.0.0.1','18681'])
+check(net+['-setsecurewebproxy',service,'127.0.0.1','18681'])
+time.sleep(2)
+check(['scutil','--proxy'])
+get('system-http',url)
+get('system-https','https://'+ip+':18682/')
+check(net+['-setwebproxystate',service,'off'])
+check(net+['-setsecurewebproxystate',service,'off'])
+check(net+['-setautoproxyurl',service,proxy+'/p.pac'])
+check(net+['-setautoproxystate',service,'on'])
+time.sleep(2)
+check(['scutil','--proxy'])
+get('pac',url)
+check(net+['-setautoproxystate',service,'off'])
+o=base+'/deps/openssl35/bin/openssl'
+def ssl(*args): check([o]+list(args),stderr=open('openssl.log','a'))
+ssl('req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=Comparison Root','-days','2','-keyout','root.key','-out','root.pem','-addext','basicConstraints=critical,CA:TRUE')
+for child,parent,ext in [('issuer','root','basicConstraints=critical,CA:TRUE'),('localhost','issuer','subjectAltName=DNS:localhost')]:
+    ssl('req','-new','-newkey','rsa:2048','-nodes','-subj','/CN='+child,'-keyout',child+'.key','-out',child+'.csr')
+    open('ext','w').write(ext+'\n')
+    ssl('x509','-req','-in',child+'.csr','-CA',parent+'.pem','-CAkey',parent+'.key','-CAcreateserial','-days','1','-extfile','ext','-out',child+'.pem')
+s=sp.Popen([o,'s_server','-accept','127.0.0.1:18682','-www','-tls1_2','-cert','localhost.pem','-key','localhost.key','-cert_chain','issuer.pem'],stdout=open('server.log','w'),stderr=sp.STDOUT)
+time.sleep(1)
+url='https://localhost:18682/'
+def refresh(): check([base+'/deps/ca-certs/libexec/ca-certs-compile','--standalone'])
+def setting(action,name):
+    check(['sudo','-n','security','add-trusted-cert','-d','-p','ssl','-r',action,'-k','/Library/Keychains/System.keychain',name+'.pem'])
+    time.sleep(6)
+try:
+    get('unknown',url)
+    setting('trustRoot','root')
+    get('trusted-before-refresh',url)
+    refresh()
+    get('trusted-after-refresh',url)
+    setting('deny','issuer')
+    get('denied-before-refresh',url)
+    refresh()
+    get('denied-after-refresh',url)
+    get('denied-explicit-ca',url,['--cacert','root.pem'])
+finally:
+    s.terminate()

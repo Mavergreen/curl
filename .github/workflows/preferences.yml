@@ -1,0 +1,40 @@
+name: Mavericks system preferences comparison
+on:
+  push:
+    branches: [study-mavericks-preferences]
+permissions:
+  contents: read
+  actions: read
+  packages: write
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - uses: actions/download-artifact@v8
+        with:
+          name: curl-dist
+          path: dist
+          run-id: 50107288904
+          github-token: ${{ github.token }}
+      - run: |
+          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps \
+            "ca-certs@$(cat components/ca-certs/version)" "openssl35@$(cat components/openssl35/version)"
+      - uses: Mavergreen/mavericks-vm@v1
+        with:
+          image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          base-only: true
+          copyback: false
+          sync-time: true
+          run: |
+            set -eu
+            sw_vers
+            /usr/bin/curl -V
+            tar xzf dist/curl-*.tar.gz
+            mv curl-*-mavericks.* isolated
+            sh deps/install.sh
+            sudo -n installer -pkg dist/curl-*.pkg -target /
+            /usr/bin/python2.7 tests/guest-preferences.py disposable-ci-guest
