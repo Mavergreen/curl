@@ -52,17 +52,25 @@ def finish(stage,job):
     expected=60 if stage.endswith('global') or (stage.endswith('scoped') and host=='localhost') else 0
     if stage=='unknown': expected=0 if '-explicit' in name else 60
     live=stage.startswith('live-')
-    accepted=[0,60] if live and expected==60 else [expected]
-    if code==60: handshake=['0'] if live else []
-    else: handshake=['0','0'] if name.endswith('-full') else ['0','1']
+    ticket=not name.endswith('-full')
+    if live and ticket:
+        accepted=[35,60]
+        handshake=['0']
+    elif live:
+        accepted=[0,60] if expected==60 else [0]
+        handshake=['0'] if code==60 else ['0','0']
+    else:
+        accepted=[expected]
+        handshake=[] if expected else ['0','1' if stage=='empty' and ticket else '0']
     offered=re.findall(r'WAITING session=(\d)',log)
     negotiated=re.findall(r'CONNECTED reused=\d version=(\S+)',log)
     print('MATRIX',tls,stage,name,'exit',code,'fresh-policy',expected,'hello',sorted(set(fields)),'reuse',reuse,'cached',offered,'versions',negotiated)
     if len(negotiated)!=len(reuse) or any(v!=tls for v in negotiated):
         fail.append(('protocol',stage,name))
-    if code==60 and expected==60 and stage!='unknown' and 'certificate rejected' not in log.lower():
+    if not live and code==60 and expected==60 and stage!='unknown' and 'certificate rejected' not in log.lower():
         fail.append(('denial reason',stage,name,log[-200:]))
-    if live and offered!=(['0'] if name.endswith('-full') else ['1']):
+    wanted_offer=[] if not live and expected else ['1' if ticket else '0']
+    if offered!=wanted_offer:
         fail.append(('unexpected cached session state',stage,name))
     if code not in accepted or not fields or any(sni!=host or ref not in ('-',host) for sni,ref in fields) or reuse!=handshake:
         fail.append((stage,name))
@@ -101,6 +109,7 @@ def transition(stage):
         print('STORE',stage,before,trust,version)
         wanted='mavergreen-trust 3' if stage=='scoped' else 'mavergreen-trust 2'
         if version!=wanted: fail.append(('unexpected format',stage,trust,version))
+        if not os.path.getsize(trust+'/deny'): fail.append(('missing deny data',stage,trust))
         scoped=any(line.startswith('host localhost ') for line in open(trust+'/deny'))
         if scoped!=(stage=='scoped'): fail.append(('localhost scope',stage,trust))
         if before==trust: fail.append(('no publication',stage,trust))
@@ -111,9 +120,32 @@ def transition(stage):
             codes=[proc.returncode for (name,h,cmd,env),proc,err in jobs
                    if h==host and name.endswith('-full')==full]
             print('LIVE',tls,stage,host,'full' if full else 'ticket',
-                  'accepted',codes.count(0),'rejected',codes.count(60),'total',len(codes))
+                  'accepted',codes.count(0),'exit35',codes.count(35),'exit60',codes.count(60),'total',len(codes))
             if len(codes)!=8: fail.append(('missing clients',host,stage,full))
     fresh(stage)
+
+def empty_control():
+    for layout,cli in clients[1:]:
+        tree=os.path.dirname(os.path.dirname(cli))
+        control=os.path.abspath(layout+'-empty')
+        copy=control+'/deps/curl'
+        os.makedirs(copy+'/deps/openssl35')
+        os.makedirs(control+'/bin')
+        for part in ['bin','lib','deps/openssl35/lib','deps/openssl35/etc']:
+            shutil.copytree(tree+'/'+part,copy+'/'+part,symlinks=True)
+        store=copy+'/deps/ca-certs/var/trust/system/current'
+        os.makedirs(os.path.dirname(store)+'/build')
+        os.symlink('build',store)
+        open(store+'/format','w').write('mavergreen-trust 2\n')
+        for file in ['deny','keychain-anchors.pem']: open(store+'/'+file,'w').close()
+        shutil.copy('root.pem',store+'/bundle-anchors.pem')
+        shutil.copy(repo+'/.ci/probe',control+'/bin/probe')
+        shutil.copy(repo+'/.ci/observe.dylib',control+'/observe.dylib')
+        for name,host,cmd,env in cases:
+            if not name.startswith(layout+'-') or name.endswith('-full'): continue
+            exe=copy+'/bin/curl' if '-cli-' in name else control+'/bin/probe'
+            job=(name,host,[exe]+cmd[1:],dict(env,DYLD_INSERT_LIBRARIES=control+'/observe.dylib'))
+            finish('empty',launch(job))
 
 try:
     start(18682)
@@ -142,6 +174,7 @@ try:
                         cmd=([cli,'-q','-fsS','--max-time','100']+(['--cacert']+explicit if explicit else [])+[url,url] if kind=='cli' else [probe,url]+explicit)
                         cases.append(('-'.join([layout,host,kind,ca])+('-full' if full else ''),host,cmd,env))
     time.sleep(2)
+    empty_control()
     for case in cases: finish('unknown',launch(case))
     setting('trustRoot','root')
     refresh()

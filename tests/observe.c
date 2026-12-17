@@ -7,12 +7,12 @@ static int observe(SSL *ssl)
 {
     static int completed;
     const char *gate = getenv("WAIT_FOR_REFRESH");
-    if (completed == 1 && gate) {
+    if (completed == 1) {
         int n = 0;
         fprintf(stderr, "WAITING session=%d\n", SSL_get_session(ssl) != NULL);
         fflush(stderr);
-        while (access(gate, F_OK) && n++ < 1200) usleep(100000);
-        if (access(gate, F_OK)) _exit(111);
+        while (gate && access(gate, F_OK) && n++ < 1200) usleep(100000);
+        if (gate && access(gate, F_OK)) _exit(111);
         completed++;
     }
     const char *sni = SSL_get_servername(ssl, TLSEXT_NAMETYPE_host_name);
