@@ -2,7 +2,7 @@
 
 An x86_64 curl command and shared libcurl SDK for Mac OS X 10.9.5. Both use the same library, Mavergreen OpenSSL 3.5 and the trust store compiled by ca-certs. This port targets HTTP and HTTPS.
 
-**Pre-release.** The standalone ca-certs archive and Shipyard's curl registry entry are still pending. No public build is ready. A fixture package is for disposable tests only.
+**Pre-release.** Distribution awaits Shipyard’s curl registry entry and the clean Mavericks guest checks.
 
 ## Use the command
 
@@ -36,7 +36,7 @@ For an installed dependency, use `-I"$P/include" -L"$P/lib" -lcurl -Wl,-rpath,"$
 
 ## Trust and updates
 
-The archive starts with a compiled seed. It cannot know your local roots or distrust decisions. The planned refresh command is `"$P/deps/ca-certs/libexec/ca-certs-compile" --standalone`. Run it after extraction and after keychain changes, then restart clients. **Refresh with a released archive remains unverified.** For a managed installation the package links to the shared ca-certs and openssl35 products.
+The archive starts with a compiled seed. It cannot know your local roots or distrust decisions. The refresh command is `"$P/deps/ca-certs/libexec/ca-certs-compile" --standalone`. Run it after extraction and after keychain changes, then restart clients. For a managed installation the package links to the shared ca-certs and openssl35 products.
 
 Use explicit `--cacert` or `CURLOPT_CAINFO` for private roots. Ambient CA variables are ignored. An explicit root cannot undo a denial. Do not disable peer verification. The tests cover store formats 1 and 2, including rejection when deny data is broken.
 
@@ -44,7 +44,7 @@ Replace a standalone tree as a unit and refresh it again. The package includes a
 
 ## Build and verify
 
-Use a Shipyard installation with clang22 and SDK 10.9. The build deliberately fails until `components/ca-certs/version` names a verified standalone release. Add the pin to the declared state in INGREDIENTS.md at the same time. A registry release is required for packaging.
+Use a Shipyard installation with clang22 and SDK 10.9. Packaging requires a Shipyard release that registers curl.
 
 ```sh
 shipyard-cmake --preset x86_64
@@ -59,7 +59,7 @@ sh "$SHIPYARD/check-family-conventions.sh"
 
 Use fresh package output for each build. For offline builds stage the toolchain, SDK, Sparkle and Shipyard tools first, put the pinned source tarball in CURL_CACHE, and set MAVERGREEN_RELEASES to a file URL mirroring the pinned GitHub releases including SHA256SUMS. Never publish a fixture build or unsigned feed.
 
-Release acceptance requires the unmodified release dependencies and the clean-guest test in the release workflow. The guest exercises the moved archive before installing packages. The clean guest, Linux and modern macOS paths remain unverified locally.
+Release acceptance requires the unmodified release dependencies and the clean-guest test in the release workflow. The VM boots without the AquaTransport layer. Its base image uses Mavergreen OpenSSH for access. Before installing curl, the workflow checks package receipts and trust settings, then uses sandbox-exec to block reads of /usr/local/mavergreen during the moved archive test. The clean guest, Linux and modern macOS paths remain unverified locally.
 
 ## Compatibility baseline
 

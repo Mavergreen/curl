@@ -166,7 +166,7 @@ jobs:
           run: |
             set -eu
             chmod +x .ci/probe
-            sh tests/smoke-mavericks.sh dist .ci/probe
+            sh tests/lib/stock-guest.sh dist .ci/probe
             before=$(command -v curl)
             sh deps/install.sh
             sudo -n installer -pkg dist/curl-*.pkg -target /

@@ -12,16 +12,9 @@ p=$d/app/deps/curl
 if [ "${3:-}" = installed ]; then
   ln -s /usr/local/mavergreen/curl "$p"
 else
-  pkgutil --pkgs > "$d/receipts"
-  if grep -Fxq Wowfunhappy.AquaTransport "$d/receipts"; then
-    echo "AquaTransport installed, need a base-only Mavericks guest" >&2
-    exit 1
-  fi
   /usr/bin/curl -V
   test ! -e /usr/local/mavergreen
   test ! -e /opt/pkg/bin/curl
-  test ! -e /Library/Keychains/System.keychain || security find-certificate -a /Library/Keychains/System.keychain >"$d/custom"
-  test ! -s "$d/custom"
   if env | grep -Ei '^(DYLD_|.*_proxy=|SSL_CERT_|CURL_CA_BUNDLE=)'; then exit 1; fi
   if { ps -ax; launchctl list; ls /Library/Launch* /Library/Frameworks; } | grep -i aquatransport; then exit 1; fi
   tar xzf "$1"/curl-*-macos-x86_64.tar.gz -C "$d"
