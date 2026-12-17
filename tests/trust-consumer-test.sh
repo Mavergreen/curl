@@ -43,3 +43,16 @@ echo "tbs-sha256 $digest" >"$store/deny"
 both 'reject|denied'
 echo 'mavergreen-trust 1' >"$store/format"
 both '/deny'
+"$o" x509 -in intermediate.pem -outform DER -out der
+digest=$("$o" dgst -sha256 -r der | cut -d' ' -f1)
+echo "host localhost sha256 $digest" >"$store/deny"
+echo 'mavergreen-trust 2' >"$store/format"
+both '/deny' root.pem
+echo 'mavergreen-trust 3' >"$store/format"
+both 'reject|denied'
+both 'reject|denied' root.pem
+echo "host other.test sha256 $digest" >"$store/deny"
+both ok
+both ok root.pem
+echo "host localhost sha256 invalid" >"$store/deny"
+both '/deny' root.pem

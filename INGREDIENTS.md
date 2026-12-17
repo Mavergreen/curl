@@ -26,6 +26,7 @@
 ## Trust
 
 - trust: mavergreen-trust 1 and 2: tests/trust-consumer-test.sh
+OpenSSL 3.5.10-mavericks.15 also reads format 3 for hostname-specific TLS denials.
 Run tests/trust-consumer-test.sh and tests/tls-test.sh on both layouts in the Mavericks guest.
 
 ## SDK adaptation
