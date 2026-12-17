@@ -35,7 +35,14 @@ def get(label,url,opts=[],env={}):
 check=sp.check_call
 read=sp.check_output
 net=['sudo','-n','networksetup']
-service=read(net+['-listallnetworkservices']).splitlines()[1]
+services=read(net+['-listnetworkserviceorder']).splitlines()
+print(services)
+service=next(services[i-1].split(') ',1)[1] for i,line in enumerate(services) if 'Device: en0)' in line)
+def require_proxy(*settings):
+    current=read(['scutil','--proxy'])
+    print(current)
+    for key in settings:
+        if key not in current: sys.exit('missing active setting '+key)
 ip=read(['ipconfig','getifaddr','en0']).strip()
 print(service,ip)
 serve(ip,18680,'origin')
@@ -49,7 +56,7 @@ get('explicit',url,['--proxy',proxy])
 check(net+['-setwebproxy',service,'127.0.0.1','18681'])
 check(net+['-setsecurewebproxy',service,'127.0.0.1','18681'])
 time.sleep(2)
-check(['scutil','--proxy'])
+require_proxy('HTTPEnable : 1','HTTPSEnable : 1','HTTPPort : 18681','HTTPSPort : 18681')
 get('system-http',url)
 get('system-https','https://'+ip+':18682/')
 check(net+['-setwebproxystate',service,'off'])
@@ -57,7 +64,7 @@ check(net+['-setsecurewebproxystate',service,'off'])
 check(net+['-setautoproxyurl',service,proxy+'/p.pac'])
 check(net+['-setautoproxystate',service,'on'])
 time.sleep(2)
-check(['scutil','--proxy'])
+require_proxy('ProxyAutoConfigEnable : 1',proxy+'/p.pac')
 get('pac',url)
 check(net+['-setautoproxystate',service,'off'])
 o=base+'/deps/openssl35/bin/openssl'
@@ -80,6 +87,10 @@ try:
     get('trusted-before-refresh',url)
     refresh()
     get('trusted-after-refresh',url)
+    check(['sudo','-n','security','add-trusted-cert','-d','-p','ssl','-s','localhost','-r','deny','-k','/Library/Keychains/System.keychain','issuer.pem'])
+    time.sleep(6)
+    refresh()
+    get('denied-host-only',url)
     setting('deny','issuer')
     get('denied-before-refresh',url)
     refresh()
