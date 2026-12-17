@@ -31,8 +31,14 @@ mv isolated/var "$p/deps/ca-certs/"
 both ok
 "$p/bin/curl" -q -vfsS --noproxy '*' --max-time 10 "$url" "$url" >twice 2>sessions
 cat body.txt body.txt >expected
-cmp twice expected
-grep -i 'reusing session' sessions
+resumed() {
+  cmp twice expected
+  grep -i 'reusing session' sessions
+  if grep -i 'session not resumed' sessions; then exit 1; fi
+}
+resumed
+CURL_PROBE_REPEAT=1 "$d/bin/probe" "$url" >twice 2>sessions
+resumed
 rc=0
 "$p/bin/curl" -q --noproxy '' --max-time 8 --proxy "https://127.0.0.1:$port" -fsS https://example.invalid/ >result 2>err || rc=$?
 test "$rc" = 60

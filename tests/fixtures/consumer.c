@@ -11,6 +11,7 @@ int main(int argc, char **argv) {
   uint32_t i;
   if (curl_global_init(CURL_GLOBAL_DEFAULT)) return 100;
   fprintf(stderr, "libcurl/%s\n", curl_version_info(CURLVERSION_NOW)->version);
+  fprintf(stderr, "%s\n", curl_version_info(CURLVERSION_NOW)->ssl_version);
   for (i = 0; i < _dyld_image_count(); ++i) {
     const char *image = _dyld_get_image_name(i);
     char *path = image ? realpath(image, NULL) : NULL;
@@ -30,6 +31,11 @@ int main(int argc, char **argv) {
     SET(CURLOPT_FOLLOWLOCATION, 1L);
     SET(CURLOPT_FAILONERROR, 1L);
     if (argc > 2) SET(CURLOPT_CAINFO, argv[2]);
+    if (getenv("CURL_PROBE_REPEAT")) {
+      SET(CURLOPT_VERBOSE, 1L);
+      status = curl_easy_perform(handle);
+      if (status) goto done;
+    }
     status = curl_easy_perform(handle);
   }
 done:

@@ -58,7 +58,10 @@ for pass in install upgrade; do
   if [ "$(uname -s)" = Darwin ]; then
     "$m/curl/bin/curl" -q -V
     "$d/app/bin/probe" 2>"$d/images"
-    grep -Fx "$(cd "$m" && pwd -P)/openssl35/lib/libssl.3.dylib" "$d/images"
+    sh tests/lib/check-images.sh "$m/curl" "$d/images"
+    if [ "$pass" = upgrade ]; then
+      CURL_PROBE="$d/app/bin/probe" sh tests/layout-test.sh "$m/curl"
+    fi
   fi
 done
 mkdir "$m/client"

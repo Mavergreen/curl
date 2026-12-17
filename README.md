@@ -60,3 +60,7 @@ sh "$SHIPYARD/check-family-conventions.sh"
 Use fresh package output for each build. For offline builds stage the toolchain, SDK, Sparkle and Shipyard tools first, put the pinned source tarball in CURL_CACHE, and set MAVERGREEN_RELEASES to a file URL mirroring the pinned GitHub releases including SHA256SUMS. Never publish a fixture build or unsigned feed.
 
 Release acceptance requires the unmodified release dependencies and the clean-guest test in the release workflow. The guest exercises the moved archive before installing packages. The clean guest, Linux and modern macOS paths remain unverified locally.
+
+## Compatibility baseline
+
+The first candidate uses `@rpath/libcurl.4.dylib` with compatibility version 4.0.0 and current version 4.8.0. The upgrade fixture reuses a prelinked client across reinstallation. Cross-version compatibility is unverified until a previous published release is available to test against its successor.

@@ -34,7 +34,8 @@ get "$base/latest" "$d/latest"
 v=$(cat "$d/latest")
 echo "$v" | grep -Ex '[0-9]+\.[0-9]+\.[0-9]+'
 get "$base/$v/manifest.json" "$d/manifest"
-"$d/app/bin/probe" "$base/$v/manifest.json" >"$d/linked"
+"$d/app/bin/probe" "$base/$v/manifest.json" >"$d/linked" 2>"$d/images" || { tail "$d/images"; exit 1; }
+sh tests/lib/check-images.sh "$p" "$d/images"
 cmp "$d/linked" "$d/manifest"
 sum=$(tr -d '\r\n\t' <"$d/manifest" | grep -Eo '"darwin-x64"[^}]*"checksum" *: *"[0-9a-f]{64}"' | grep -Eo '[0-9a-f]{64}')
 get "$base/$v/darwin-x64/claude" "$d/claude"
@@ -49,4 +50,4 @@ get "$release/$asset" "$d/$asset"
 if [ "${3:-}" != installed ]; then
   CURL_PROBE=$2 sh tests/refresh-test.sh "$p"
 fi
-for test in tls trust-consumer pin bootstrap; do CURL_PROBE=$2 sh "tests/$test-test.sh" "$p"; done
+for test in layout tls trust-consumer pin bootstrap; do CURL_PROBE=$2 sh "tests/$test-test.sh" "$p"; done
