@@ -20,7 +20,7 @@ static int observe(SSL *ssl)
     fprintf(stderr, "HELLO sni=%s ref=%s\n", sni ? sni : "-", ref ? ref : "-");
     int rc = SSL_connect(ssl);
     if (rc == 1) {
-        fprintf(stderr, "CONNECTED reused=%d\n", SSL_session_reused(ssl));
+        fprintf(stderr, "CONNECTED reused=%d version=%s\n", SSL_session_reused(ssl), SSL_get_version(ssl));
         completed++;
     }
     return rc;

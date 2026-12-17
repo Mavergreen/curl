@@ -1,7 +1,7 @@
 # Only run inside the disposable CI guest. Changes networking and admin trust.
 from __future__ import print_function
 import shutil, re, os, sys, subprocess as sp, time, tempfile, socket
-if sys.argv[1:] != ['disposable-ci-guest'] or not os.getcwd().startswith('/home/runner/work/curl/curl'):
+if len(sys.argv)!=3 or sys.argv[1]!='disposable-ci-guest' or sys.argv[2] not in ('tls1_2','tls1_3') or not os.getcwd().startswith('/home/runner/work/curl/curl'):
     sys.exit('requires disposable guest')
 os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
 for k in list(os.environ):
@@ -25,11 +25,15 @@ def refresh(): check([base+'/deps/ca-certs/libexec/ca-certs-compile','--standalo
 def setting(action,name):
     check(['sudo','-n','security','add-trusted-cert','-d','-p','ssl','-r',action,'-k','/Library/Keychains/System.keychain',name+'.pem'])
     time.sleep(6)
+protocol=sys.argv[2]
+tls={'tls1_2':'TLSv1.2','tls1_3':'TLSv1.3'}[protocol]
 servers=[]
 cases=[]
 fail=[]
 def start(port, full=False):
-    server=sp.Popen([o,'s_server','-accept','127.0.0.1:'+str(port),'-www','-tls1_2','-cert','localhost.pem','-key','localhost.key','-cert_chain','issuer.pem']+(['-no_ticket','-no_cache'] if full else []),stdout=open('server%d.log'%port,'w'),stderr=sp.STDOUT)
+    version='tls1_2' if port==18682 else protocol
+    disable=['-no_ticket','-no_cache'] if version=='tls1_2' else ['-num_tickets','0','-no_cache']
+    server=sp.Popen([o,'s_server','-accept','127.0.0.1:'+str(port),'-www','-'+version,'-cert','localhost.pem','-key','localhost.key','-cert_chain','issuer.pem']+(disable if full else []),stdout=open('server%d.log'%port,'w'),stderr=sp.STDOUT)
     servers.append(server)
 
 def launch(case,gate=None):
@@ -47,20 +51,27 @@ def finish(stage,job):
     reuse=re.findall(r'CONNECTED reused=(\d)',log)
     expected=60 if stage.endswith('global') or (stage.endswith('scoped') and host=='localhost') else 0
     if stage=='unknown': expected=0 if '-explicit' in name else 60
-    if expected: handshake=['0'] if stage.startswith('live-') else []
+    live=stage.startswith('live-')
+    accepted=[0,60] if live and expected==60 else [expected]
+    if code==60: handshake=['0'] if live else []
     else: handshake=['0','0'] if name.endswith('-full') else ['0','1']
     offered=re.findall(r'WAITING session=(\d)',log)
-    print('MATRIX',stage,name,'exit',code,'expected',expected,'hello',fields,'reuse',reuse,'cached',offered)
-    if stage.startswith('live-') and not name.endswith('-full') and offered!=['1']:
-        fail.append(('no cached session',stage,name))
-    if code!=expected or not fields or any(sni!=host or ref not in ('-',host) for sni,ref in fields) or reuse!=handshake:
+    negotiated=re.findall(r'CONNECTED reused=\d version=(\S+)',log)
+    print('MATRIX',tls,stage,name,'exit',code,'fresh-policy',expected,'hello',sorted(set(fields)),'reuse',reuse,'cached',offered,'versions',negotiated)
+    if len(negotiated)!=len(reuse) or any(v!=tls for v in negotiated):
+        fail.append(('protocol',stage,name))
+    if code==60 and expected==60 and stage!='unknown' and 'certificate rejected' not in log.lower():
+        fail.append(('denial reason',stage,name,log[-200:]))
+    if live and offered!=(['0'] if name.endswith('-full') else ['1']):
+        fail.append(('unexpected cached session state',stage,name))
+    if code not in accepted or not fields or any(sni!=host or ref not in ('-',host) for sni,ref in fields) or reuse!=handshake:
         fail.append((stage,name))
         if code or not fields: print(log[-320:])
 
 def fresh(stage):
     for host in ['localhost','allowed.test']:
         rc=sp.call(['/usr/bin/curl','-q','-fsS','--max-time','10','-o','/dev/null','https://%s:18682/'%host])
-        print('STOCK',stage,host,rc)
+        print('STOCK','TLSv1.2',stage,host,rc)
         if rc!=(60 if stage=='global' or (stage=='scoped' and host=='localhost') else 0): fail.append(('stock',stage,host))
     for case in cases:
         finish(stage,launch(case))
@@ -86,10 +97,22 @@ def transition(stage):
     else: setting('deny','issuer')
     refresh()
     for before,trust in zip(previous,paths()):
-        print('STORE',stage,before,trust,open(trust+'/format').read().strip())
+        version=open(trust+'/format').read().strip()
+        print('STORE',stage,before,trust,version)
+        wanted='mavergreen-trust 3' if stage=='scoped' else 'mavergreen-trust 2'
+        if version!=wanted: fail.append(('unexpected format',stage,trust,version))
+        scoped=any(line.startswith('host localhost ') for line in open(trust+'/deny'))
+        if scoped!=(stage=='scoped'): fail.append(('localhost scope',stage,trust))
         if before==trust: fail.append(('no publication',stage,trust))
     open(gate,'w').close()
     for job in jobs: finish('live-'+stage,job)
+    for host in ['localhost','allowed.test']:
+        for full in [False,True]:
+            codes=[proc.returncode for (name,h,cmd,env),proc,err in jobs
+                   if h==host and name.endswith('-full')==full]
+            print('LIVE',tls,stage,host,'full' if full else 'ticket',
+                  'accepted',codes.count(0),'rejected',codes.count(60),'total',len(codes))
+            if len(codes)!=8: fail.append(('missing clients',host,stage,full))
     fresh(stage)
 
 try:

@@ -8,23 +8,39 @@ permissions:
   packages: write
 jobs:
   compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        protocol: [tls1_2, tls1_3]
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - name: Verify the artifact source and both dependency pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api repos/Mavergreen/curl/actions/runs/50151914222 --jq .head_sha)
+          test "$sha" = db8506acad4b8623063de00c551bc62df4dfcb1d
+          for dep in ca-certs openssl35; do
+            path=components/$dep/version
+            gh api "repos/Mavergreen/curl/contents/$path?ref=$sha" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/$dep"
+            cmp "$path" "$RUNNER_TEMP/$dep"
+            echo "$sha $dep $(cat "$path")"
+          done
       - uses: Mavergreen/shipyard/.github/actions/install@v1
       - uses: actions/download-artifact@v8
         with:
           name: curl-dist
           path: dist
-          run-id: 50107288904
+          run-id: 50151914222
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: curl-probe
           path: .ci
-          run-id: 50107288904
+          run-id: 50151914222
           github-token: ${{ github.token }}
       - run: |
           flags=$(sh "$SHIPYARD_SCRIPTS/cc-env.sh" --sh --arch x86_64 components/clang22)
@@ -51,4 +67,4 @@ jobs:
             sh deps/install.sh
             sudo -n installer -pkg dist/curl-*.pkg -target /
             chmod +x .ci/probe
-            /usr/bin/python2.7 -u tests/guest-scoped.py disposable-ci-guest
+            /usr/bin/python2.7 -u tests/guest-scoped.py disposable-ci-guest ${{ matrix.protocol }}
