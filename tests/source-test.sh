@@ -3,7 +3,7 @@
 # spec: INGREDIENTS.md
 set -eu
 . build/msc.sh
-d=$(mktemp -d)
+d=$(mktemp -d "${TMPDIR:-/tmp}/curl-test.XXXXXX")
 trap 'rm -rf "$d"' EXIT
 mkdir "$d/curl-1"
 echo verified > "$d/curl-1/file"

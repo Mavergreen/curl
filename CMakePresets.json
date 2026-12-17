@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {"name": "x86_64", "generator": "Unix Makefiles", "binaryDir": "${sourceDir}/out/x86_64"}
+  ],
+  "buildPresets": [{"name": "x86_64", "configurePreset": "x86_64"}]
+}

@@ -1,0 +1,14 @@
+--- a/lib/content_encoding.c
++++ b/lib/content_encoding.c
+@@ -64,7 +64,10 @@
+ 
+ #ifdef CURL_HAVE_ZLIB
+ 
+-#if !defined(ZLIB_VERNUM) || (ZLIB_VERNUM < 0x1252)
++#if ZLIB_VERNUM == 0x1250 && defined(__APPLE__)
++#undef z_const
++#define z_const
++#elif !defined(ZLIB_VERNUM) || (ZLIB_VERNUM < 0x1252)
+ #error "zlib 1.2.5.2 or greater required"
+ #endif
+ 

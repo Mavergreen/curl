@@ -3,3 +3,5 @@
 /.superpowers/
 /.idea/
 /out/
+__pycache__/
+/CMakeUserPresets.json
