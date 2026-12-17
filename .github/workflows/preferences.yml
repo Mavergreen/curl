@@ -20,7 +20,20 @@ jobs:
           path: dist
           run-id: 50107288904
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: curl-probe
+          path: .ci
+          run-id: 50107288904
+          github-token: ${{ github.token }}
       - run: |
+          flags=$(sh "$SHIPYARD_SCRIPTS/cc-env.sh" --sh --arch x86_64 components/clang22)
+          eval "$flags"
+          mkdir "$RUNNER_TEMP/headers"
+          tar xzf dist/curl-*.tar.gz --strip-components=1 -C "$RUNNER_TEMP/headers"
+          o="$RUNNER_TEMP/headers/deps/openssl35"
+          "$CC" $CFLAGS -dynamiclib -I"$o/include" tests/observe.c -L"$o/lib" -lssl -lcrypto $LDFLAGS \
+            -Wl,-rpath,@loader_path/deps/curl/deps/openssl35/lib -o .ci/observe.dylib
           sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps \
             "ca-certs@$(cat components/ca-certs/version)" "openssl35@$(cat components/openssl35/version)"
       - uses: Mavergreen/mavericks-vm@v1
@@ -37,4 +50,5 @@ jobs:
             mv curl-*-mavericks.* isolated
             sh deps/install.sh
             sudo -n installer -pkg dist/curl-*.pkg -target /
-            /usr/bin/python2.7 tests/guest-preferences.py disposable-ci-guest
+            chmod +x .ci/probe
+            /usr/bin/python2.7 -u tests/guest-scoped.py disposable-ci-guest
