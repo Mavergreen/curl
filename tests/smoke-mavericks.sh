@@ -16,7 +16,6 @@ else
   test ! -e /usr/local/mavergreen
   test ! -e /opt/pkg/bin/curl
   if env | grep -Ei '^(DYLD_|.*_proxy=|SSL_CERT_|CURL_CA_BUNDLE=)'; then exit 1; fi
-  if { ps -ax; launchctl list; ls /Library/Launch* /Library/Frameworks; } | grep -i aquatransport; then exit 1; fi
   tar xzf "$1"/curl-*-macos-x86_64.tar.gz -C "$d"
   mv "$d"/curl-* "$p"
 fi

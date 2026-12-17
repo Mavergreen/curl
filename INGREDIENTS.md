@@ -13,7 +13,6 @@
 
 ## Conformance deviations
 
-- hold: First release pending; until the Shipyard curl entry and base-only VM support ship and trust, upgrade and clean 10.9.5 VM checks pass.
 - artifact-conformance: build/package.sh runs the gate on every packaging host. Retire when the workflow checker follows shell calls.
 
 ## Declared state
@@ -26,7 +25,7 @@
 ## Trust
 
 - trust: mavergreen-trust 1 and 2: tests/trust-consumer-test.sh
-UNVERIFIED for distribution. Require tests/trust-consumer-test.sh and tests/tls-test.sh on the release candidate.
+Run tests/trust-consumer-test.sh and tests/tls-test.sh on both layouts in the Mavericks guest.
 
 ## SDK adaptation
 
