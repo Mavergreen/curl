@@ -1,0 +1,1 @@
+When ca-certs' store is broken, curl now exits with 60, a certificate problem, instead of 35, as it already did for a denied certificate.

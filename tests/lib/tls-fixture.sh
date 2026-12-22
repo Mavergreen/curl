@@ -72,7 +72,9 @@ both() {
     if [ "$expected" = ok ]; then
       [ "$rc" = 0 ] && cmp body.txt result || { tail err; exit 1; }
     else
-      case $expected in disabled*) code=1;; /deny|/format|bundle-anchors.pem) code=35;; *) code=60;; esac
+      # spec: openssl-35 INGREDIENTS.md 0006 -- ca-certs' refusal, a broken store's included, is the only
+      #       error queued (3.5.10-mavericks.19), an SSL certificate-verify failure, so curl reports 60.
+      case $expected in disabled*) code=1;; *) code=60;; esac
       [ "$rc" = "$code" ] && grep -Ei "$expected" err && [ ! -s result ] || { tail err; exit 1; }
     fi
   done
