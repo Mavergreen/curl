@@ -74,9 +74,13 @@ cat >"$m/client/mavergreen.plist" <<'PLIST'
 </dict></plist>
 PLIST
 if helper uninstall curl 2>"$d/refusal"; then exit 1; fi
-grep -F client "$d/refusal"
+grep -F "client links into curl" "$d/refusal"
 test -x "$m/curl/bin/curl"
 unlink "$m/client/curl"
+if helper uninstall curl 2>"$d/refusal"; then exit 1; fi
+grep -F "client requires curl" "$d/refusal"
+test -x "$m/curl/bin/curl"
+helper uninstall client
 helper uninstall curl
 test ! -L "$m/bin/mavergreen-curl"
 test ! -e "$m/curl"
